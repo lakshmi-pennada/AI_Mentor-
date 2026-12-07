@@ -138,4 +138,28 @@ describe("content.service unit tests", () => {
       done: true,
     });
   });
+
+  it("rejects unsafe commands and unapproved external links in lesson content", () => {
+    const baseLesson = {
+      objectives: "Understand safe shell commands",
+      explanation: "Review command safety before running in terminal.",
+      codeExamples: "console.log('safe example');",
+      practice: "Run a safe command",
+      summary: "Always inspect commands and links.",
+    };
+
+    expect(() =>
+      validateLessonContent({
+        ...baseLesson,
+        codeExamples: "rm -rf /",
+      }),
+    ).toThrow(/unsafe command/i);
+
+    expect(() =>
+      validateLessonContent({
+        ...baseLesson,
+        explanation: "See https://evil-example.com/guide for details.",
+      }),
+    ).toThrow(/unapproved external link/i);
+  });
 });
