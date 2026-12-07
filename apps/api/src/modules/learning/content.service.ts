@@ -63,14 +63,54 @@ export function validateOutlineTopics(topics: unknown): string[] {
   return cleaned;
 }
 
+const DANGEROUS_COMMAND_PATTERNS = [
+  /rm\s+-rf\s+\//i,
+  /\bmkfs(\.\w+)?\b/i,
+  /\bdd\s+if=/i,
+];
+
+const APPROVED_LINK_HOSTS = new Set([
+  "developer.mozilla.org",
+  "docs.python.org",
+  "nodejs.org",
+  "typescriptlang.org",
+  "react.dev",
+  "postgresql.org",
+  "github.com",
+]);
+
+function assertSafeLessonContent(content: Lesson["content"]): void {
+  const joined = Object.values(content).join("\n");
+  for (const pattern of DANGEROUS_COMMAND_PATTERNS) {
+    if (pattern.test(joined)) {
+      throw unprocessable("Lesson contains unsafe command");
+    }
+  }
+
+  const urls = joined.match(/https?:\/\/[^\s)\]]+/gi) ?? [];
+  for (const rawUrl of urls) {
+    try {
+      const host = new URL(rawUrl).hostname.toLowerCase().replace(/^www\./, "");
+      if (!APPROVED_LINK_HOSTS.has(host)) {
+        throw unprocessable("Lesson contains unapproved external link");
+      }
+    } catch (err) {
+      if (err && typeof err === "object" && "status" in err) {
+        throw err;
+      }
+      throw unprocessable("Lesson contains invalid external link");
+    }
+  }
+}
+
 export function validateLessonContent(content: unknown): Lesson["content"] {
   const parsed = lessonContentSchema.safeParse(content);
   if (!parsed.success) {
     throw unprocessable("Lesson must contain objectives, explanation, codeExamples, practice, and summary");
   }
+  assertSafeLessonContent(parsed.data);
   return parsed.data;
 }
-
 export async function assertPathOwner(db: Db, studentId: string, pathId: string): Promise<void> {
   if (!pathIdSchema.safeParse(pathId).success) {
     throw notFound("Path not found");
