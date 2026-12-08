@@ -1,9 +1,9 @@
-import { Router } from "express";
+import { Router, type NextFunction, type Request, type Response } from "express";
 import type { Level } from "@ai-mentor/shared";
 import { getPool } from "../../db/pool";
 import { badRequest, unauthorized } from "../../errors";
+import { aiLimit } from "../../middleware/aiLimit";
 import { requireAuth } from "../../middleware/auth";
-import { aiRateLimit } from "../../middleware/rateLimit";
 import { listPathsHandler, pathDashboardHandler } from "../dashboard/dashboard.routes";
 import {
   generateLessonCheckQuestions,
@@ -11,9 +11,15 @@ import {
   getTopicOutline,
   submitLessonCheck,
 } from "../learning/content.service";
+import { generatePath } from "./path.service";
+
+const handle =
+  (fn: (req: Request, res: Response) => Promise<void>) =>
+  (req: Request, res: Response, next: NextFunction): void => {
+    fn(req, res).catch(next);
+  };
 
 export const pathRouter = Router();
-
 pathRouter.use(requireAuth);
 
 function parseLevel(raw: unknown): Level {
@@ -28,13 +34,16 @@ function getStudentId(req: { claims?: { sub?: string } }): string {
   return sub;
 }
 
-pathRouter.post("/generate", (_req, _res, next) => {
-  next(badRequest("Use /api/v1/path or dashboard endpoints to view generated paths"));
-});
+pathRouter.post(
+  "/generate",
+  handle(async (req, res) => {
+    res.status(201).json(await generatePath(req.claims!.sub));
+  }),
+);
 pathRouter.get("/", listPathsHandler);
 pathRouter.get("/:pathId", pathDashboardHandler);
 
-pathRouter.get("/:pathId/items/:itemId/outline", aiRateLimit, async (req, res, next) => {
+pathRouter.get("/:pathId/items/:itemId/outline", aiLimit, async (req, res, next) => {
   try {
     const studentId = getStudentId(req);
     const skillKey = String(req.query.skillKey ?? req.params.itemId ?? "");
@@ -52,7 +61,7 @@ pathRouter.get("/:pathId/items/:itemId/outline", aiRateLimit, async (req, res, n
   }
 });
 
-pathRouter.get("/:pathId/lessons/:lessonId", aiRateLimit, async (req, res, next) => {
+pathRouter.get("/:pathId/lessons/:lessonId", aiLimit, async (req, res, next) => {
   try {
     const studentId = getStudentId(req);
     const skillKey = String(req.query.skillKey ?? "");
@@ -70,7 +79,7 @@ pathRouter.get("/:pathId/lessons/:lessonId", aiRateLimit, async (req, res, next)
   }
 });
 
-pathRouter.get("/:pathId/lessons/:lessonId/check", aiRateLimit, async (req, res, next) => {
+pathRouter.get("/:pathId/lessons/:lessonId/check", aiLimit, async (req, res, next) => {
   try {
     const studentId = getStudentId(req);
     const skillKey = String(req.query.skillKey ?? "");

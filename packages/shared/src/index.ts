@@ -14,6 +14,20 @@ export interface User {
   loginProvider: "email" | "google";
 }
 
+/** Returned by /auth/register, /auth/login and /auth/me. */
+export interface AuthUser {
+  userId: string;
+  email: string;
+  role: "learner" | "admin";
+  /** False means the next stop is onboarding (FR-A01). */
+  hasProfile: boolean;
+}
+
+export interface AuthResponse {
+  token: string;
+  user: AuthUser;
+}
+
 /** Student_Profile (FR-A02, DT-01). */
 export interface StudentProfile {
   profileId: string;
@@ -65,8 +79,17 @@ export interface QuizResult {
   quizId: string;
   studentId: string;
   skillKey: string;
-  score: number;
-  verifiedLevel: Level;
+  score: number | null;
+  verifiedLevel: Level | null;
+}
+
+export interface TopicProgress {
+  progressId: string;
+  pathId: string;
+  skillKey: string;
+  topic: string;
+  topicOrder: number;
+  done: boolean;
 }
 
 export interface PathItem {
@@ -178,6 +201,45 @@ export interface ApiErrorBody {
   };
 }
 
+/** Per-learner numbers behind the post-login dashboard cards. */
+export interface LearningSummary {
+  percentComplete: number | null;
+  verifiedSkills: number;
+  totalSkills: number;
+  quizzesTaken: number;
+  quizzesPassed: number;
+  averageScore: number;
+  topicsDone: number;
+  pathItems: number;
+  paths: number;
+  /** Rank among learners with a chosen role, computed from real verified levels. */
+  rank: number | null;
+  cohortSize: number;
+}
+
+/** Public landing-page numbers, read from PostgreSQL rather than hard-coded. */
+export interface SiteStats {
+  learners: number;
+  roles: number;
+  skills: number;
+  paths: number;
+  lessons: number;
+  outlines: number;
+  quizzes: number;
+  reviews: number;
+  averageRating: number;
+}
+
+export interface SiteReview {
+  id: string;
+  author: string;
+  role: string;
+  rating: number;
+  title: string;
+  body: string;
+  createdAt: string;
+}
+
 export interface FeatureFlags {
   video: boolean;
   voice: boolean;
@@ -187,7 +249,7 @@ export interface FeatureFlags {
   lessonRegenerate: boolean;
 }
 
-export type GenerationTask = "quiz" | "retest" | "outline" | "lesson" | "lesson_check";
+export type GenerationTask = "quiz" | "retest" | "outline" | "lesson" | "lesson_check" | "tutor";
 
 /** Only non-personal context is ever sent to the AI service (AI-17). */
 export interface GenerationContext {
@@ -195,5 +257,8 @@ export interface GenerationContext {
   skillKey: string;
   level: Level;
   topic?: string;
+  /** Only for the tutor task; never contains personal data (AI-17). */
+  question?: string;
+  language?: string;
   promptVersion: string;
 }

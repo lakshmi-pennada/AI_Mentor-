@@ -114,7 +114,10 @@ async function seed(): Promise<void> {
        ('python', 0, '["Syntax","Functions","Modules","Testing"]', 'v0')`,
   );
   await pool!.query(
-    "INSERT INTO topic_progress (path_id, topic, done) VALUES ($1, 'Images', true), ($1, 'Containers', false)",
+    `INSERT INTO topic_progress (path_id, skill_key, topic, topic_order, done)
+     VALUES
+       ($1, 'docker', 'Images', 1, true),
+       ($1, 'docker', 'Containers', 2, false)`,
     [ids.path],
   );
 }
@@ -194,7 +197,10 @@ describe("GET /api/v1/learning/dashboard (FR-B17 to FR-B20)", () => {
   });
 
   itDb("moves next topic when a topic is finished, and leaves percent complete alone", async (app) => {
-    await pool!.query("UPDATE topic_progress SET done = true WHERE path_id = $1 AND topic = 'Containers'", [ids.path]);
+    await pool!.query(
+      "UPDATE topic_progress SET done = true WHERE path_id = $1 AND skill_key = 'docker' AND topic = 'Containers'",
+      [ids.path],
+    );
     const response = await request(app).get("/api/v1/learning/dashboard").set("Authorization", token("decided"));
     expect(response.body.nextTopic).toMatchObject({ skillKey: "docker", topic: "Volumes", topicNumber: 3 });
     expect(response.body.percentComplete).toBe(33);

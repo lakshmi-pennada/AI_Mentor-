@@ -9,9 +9,10 @@ the way.
 > This repository holds the **Phase 1 specification** (`Doccumnets/`) and a **runnable
 > code scaffold** built to that specification: React web app, Express User API, Python
 > AI service, database migrations, role seeds, shared types, CI and project docs.
-> Route handlers are intentionally stubs (`501 NOT_IMPLEMENTED`) except for health,
-> roles, feature flags and the pure deterministic logic (gaps, path ordering, role fit).
-> See [Implementation status](#implementation-status) before expecting a complete product.
+> The learner flow is now wired end to end: landing, sign up/sign in, onboarding,
+> role ranking, quizzes, path, saved outlines/lessons and lesson checks. Only the admin
+> CRUD routes remain `501 NOT_IMPLEMENTED`; Google sign-in also awaits the existing
+> provider code. See [Implementation status](#implementation-status) for the full table.
 > The SRS names `github.com/Deepak3699/Ai_Mentor` as the repository whose existing code
 > is reused for login and other shared services.
 
@@ -71,20 +72,24 @@ uvicorn app.main:app --reload --port 8000
 `AI_PROVIDER_MODE=mock` returns deterministic fixtures, so the whole stack works
 without API keys. Switch to `gemini` or `groq` with the matching key in `.env`.
 
+**Docker option:** `Copy-Item .env.example .env`, then `npm run docker:up`. That starts
+PostgreSQL, Redis, the migration job, the API (4000), the AI service (8000) and the web
+app (5173) together. See [docs/DOCKER.md](docs/DOCKER.md) for how to operate the stack.
+
 ## Implementation status
 
 | Area | Status | Notes |
 |------|--------|-------|
 | Spec and diagrams | Complete | Final SRS v1.0, change list, six diagrams and editable Graphviz sources |
-| Web app shell | Scaffold | Routes, layout, API client, TanStack Query, Loading/Empty/Error/Success states |
-| User API shell | Scaffold | Health, CORS/helmet, versioned routes, JWT/ownership middleware, error contract, rate-limit fallback, feature-flag guard |
+| Web app shell | Implemented | Premium landing page, login/create account, reactive auth, five-step onboarding, role ranking, quiz, dashboard and lesson screens with all four IF-01 states |
+| User API shell | Implemented | Health, CORS/helmet, versioned routes, JWT/ownership middleware, error contract, rate-limit fallback, feature-flag guard |
 | Deterministic logic | Implemented | Gap calculation, path ordering (FR-B07), role fit (FR-B12), seed validation (DT-02) with unit tests |
 | AI service | Scaffold + core | Prompt registry, provider interface (Gemini/Groq/Mock), validation, safety, retry/backup orchestration with tests |
-| Database | Scaffold | Six reversible migrations covering the 12 SRS tables plus proposed operational tables |
+| Database | Implemented | Eight reversible migrations: 12 SRS tables, proposed operational tables, auth and workflow columns |
 | Seeds and flags | Complete | Seven role seed files, syllabus mapping, foundation skills, all Phase 2 settings off |
 | CI and docs | Complete | GitHub Actions (lint, tests, build, secret scan), CONTRIBUTING, SECURITY, product flow, architecture, API contract |
 | Dashboard endpoints | Complete | `GET /learning/dashboard`, `GET /path`, `GET /path/:pathId`: role, verified and target levels, next topic, percent complete (FR-B17 to FR-B20) |
-| Business endpoints | Stubs | Quiz, onboarding persistence, path generation, lessons and admin CRUD return `501 NOT_IMPLEMENTED` |
+| Business endpoints | Implemented | Email/password auth, onboarding save/read/update, role fit and selection, quiz generation/scoring/retest, deterministic path generation, cached outlines and lessons, lesson checks and topic completion; admin CRUD remains stubbed |
 
 `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `docs/product-flow.md` and
 `ai_service/README.md` are the repository documents referenced by the SRS.
@@ -420,6 +425,7 @@ Doccumnets/                    # SRS, change list and architecture diagrams
 | [Product flow](docs/product-flow.md) | Learner flow diagram and product rules |
 | [Architecture](docs/architecture.md) | Layer responsibilities, diagram links and boundaries |
 | [API contract](docs/api-contract.md) | Routes, error contract and HTTP statuses |
+| [Docker guide](docs/DOCKER.md) | Start, stop, rebuild and troubleshoot the full Compose stack |
 | [AI service README](services/ai_service/README.md) | AI service layout, local run and test commands |
 
 Editable sources for all six diagrams are in
