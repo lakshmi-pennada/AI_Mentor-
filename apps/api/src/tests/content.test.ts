@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   assertPathOwner,
   generateLessonCheckQuestions,
+  getTopicOutline,
   markTopicCompleteById,
   submitLessonCheck,
   validateLessonContent,
@@ -161,5 +162,50 @@ describe("content.service unit tests", () => {
         explanation: "See https://evil-example.com/guide for details.",
       }),
     ).toThrow(/unapproved external link/i);
+  });
+
+  it("retries once when outline topic count is outside 4 to 6 and throws if retry also fails", async () => {
+    const { generate } = await import("../ai/client");
+    const pathId = "11111111-1111-4111-8111-111111111111";
+
+    vi.mocked(generate)
+      .mockResolvedValueOnce({ topics: ["Only One", "Two"] })
+      .mockResolvedValueOnce({ topics: ["Topic 1", "Topic 2", "Topic 3", "Topic 4"] });
+
+    const dbSuccess = {
+      query: vi
+        .fn()
+        .mockResolvedValueOnce({ rows: [{ student_id: "student-1" }] })
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({
+          rows: [
+            {
+              outline_id: "33333333-3333-4333-8333-333333333333",
+              skill_key: "ts",
+              verified_level: 1,
+              topics: ["Topic 1", "Topic 2", "Topic 3", "Topic 4"],
+              prompt_version: "v1",
+            },
+          ],
+        }),
+    };
+
+    const outline = await getTopicOutline(dbSuccess, "student-1", pathId, "ts", 1);
+    expect(outline.topics).toEqual(["Topic 1", "Topic 2", "Topic 3", "Topic 4"]);
+
+    vi.mocked(generate)
+      .mockResolvedValueOnce({ topics: ["Too Few"] })
+      .mockResolvedValueOnce({ topics: ["1", "2", "3", "4", "5", "6", "7"] });
+
+    const dbFail = {
+      query: vi
+        .fn()
+        .mockResolvedValueOnce({ rows: [{ student_id: "student-1" }] })
+        .mockResolvedValueOnce({ rows: [] }),
+    };
+
+    await expect(getTopicOutline(dbFail, "student-1", pathId, "ts", 1)).rejects.toMatchObject({
+      status: 422,
+    });
   });
 });
