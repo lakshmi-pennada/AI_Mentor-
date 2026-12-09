@@ -19,6 +19,24 @@ const handle =
     fn(req, res).catch(next);
   };
 
+const lessonCheckKeys = new Map<string, { answerKey: Map<string, number>; expiresAt: number }>();
+const LESSON_CHECK_TTL_MS = 30 * 60 * 1000;
+
+function checkKeyStoreId(studentId: string, pathId: string, topic: string): string {
+  return `${studentId}:${pathId}:${topic.trim()}`;
+}
+
+function getStoredAnswerKey(studentId: string, pathId: string, topic: string): Map<string, number> | undefined {
+  const key = checkKeyStoreId(studentId, pathId, topic);
+  const entry = lessonCheckKeys.get(key);
+  if (!entry) return undefined;
+  if (Date.now() > entry.expiresAt) {
+    lessonCheckKeys.delete(key);
+    return undefined;
+  }
+  return entry.answerKey;
+}
+
 export const pathRouter = Router();
 pathRouter.use(requireAuth);
 
@@ -86,12 +104,16 @@ pathRouter.get("/:pathId/lessons/:lessonId/check", aiLimit, async (req, res, nex
     const topic = String(req.query.topic ?? req.params.lessonId ?? "");
     const level = parseLevel(req.query.level ?? 1);
     const seedSalt = req.query.retake ? String(req.query.retake) : undefined;
-    const { questions } = await generateLessonCheckQuestions(
+    const { questions, answerKey } = await generateLessonCheckQuestions(
       getPool(),
       studentId,
       req.params.pathId,
       { skillKey, topic, level, seedSalt },
     );
+    lessonCheckKeys.set(checkKeyStoreId(studentId, req.params.pathId, topic), {
+      answerKey,
+      expiresAt: Date.now() + LESSON_CHECK_TTL_MS,
+    });
     res.status(200).json({ success: true, data: { questions } });
   } catch (err) {
     next(err);
@@ -102,13 +124,18 @@ pathRouter.post("/:pathId/lessons/:lessonId/check", async (req, res, next) => {
   try {
     const studentId = getStudentId(req);
     const topic = String(req.body?.topic ?? req.query?.topic ?? req.params.lessonId ?? "");
+    const expectedAnswers = getStoredAnswerKey(studentId, req.params.pathId, topic);
     const result = await submitLessonCheck(
       getPool(),
       studentId,
       req.params.pathId,
       topic,
       req.body,
+      expectedAnswers,
     );
+    if (expectedAnswers) {
+      lessonCheckKeys.delete(checkKeyStoreId(studentId, req.params.pathId, topic));
+    }
     res.status(200).json({ success: true, data: result });
   } catch (err) {
     next(err);

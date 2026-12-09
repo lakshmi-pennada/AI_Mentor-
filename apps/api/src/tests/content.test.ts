@@ -110,6 +110,50 @@ describe("content.service unit tests", () => {
     expect(passResult.topicDone).toBe(true);
   });
 
+  it("ignores forged client score and client-supplied answer keys", async () => {
+    const { generate } = await import("../ai/client");
+    vi.mocked(generate).mockResolvedValueOnce({
+      questions: [
+        { questionId: "q1", prompt: "Q1?", options: ["a", "b", "c", "d"], correctOption: 0 },
+        { questionId: "q2", prompt: "Q2?", options: ["a", "b", "c", "d"], correctOption: 1 },
+        { questionId: "q3", prompt: "Q3?", options: ["a", "b", "c", "d"], correctOption: 2 },
+        { questionId: "q4", prompt: "Q4?", options: ["a", "b", "c", "d"], correctOption: 3 },
+        { questionId: "q5", prompt: "Q5?", options: ["a", "b", "c", "d"], correctOption: 0 },
+      ],
+    });
+
+    const ownerDb = {
+      query: vi.fn().mockResolvedValue({ rows: [{ student_id: "student-1" }] }),
+    };
+    const pathId = "11111111-1111-4111-8111-111111111111";
+
+    const { answerKey } = await generateLessonCheckQuestions(
+      ownerDb,
+      "student-1",
+      pathId,
+      { skillKey: "ts", topic: "Types", level: 1 },
+    );
+
+    const forgedResult = await submitLessonCheck(
+      ownerDb,
+      "student-1",
+      pathId,
+      "Types",
+      {
+        score: 5,
+        answers: [{ questionId: "q1", selectedOption: 3 }],
+        questions: [
+          { questionId: "q1", prompt: "Q1?", options: ["a", "b", "c", "d"], correctOption: 3 },
+        ],
+      },
+      answerKey,
+    );
+
+    expect(forgedResult.score).toBe(0);
+    expect(forgedResult.passed).toBe(false);
+    expect(forgedResult.topicDone).toBe(false);
+  });
+
   it("marks topic complete by progressId for owner", async () => {
     const db = {
       query: vi
@@ -164,7 +208,7 @@ describe("content.service unit tests", () => {
     ).toThrow(/unapproved external link/i);
   });
 
-  it("retries once when outline topic count is outside 4 to 6 and throws if retry also fails", async () => {
+  it("retries once when outline topic count is outside 4 to 6 and throws 'Try again in a moment' if retry also fails", async () => {
     const { generate } = await import("../ai/client");
     const pathId = "11111111-1111-4111-8111-111111111111";
 
@@ -205,7 +249,8 @@ describe("content.service unit tests", () => {
     };
 
     await expect(getTopicOutline(dbFail, "student-1", pathId, "ts", 1)).rejects.toMatchObject({
-      status: 422,
+      status: 503,
+      message: "Try again in a moment",
     });
   });
 });

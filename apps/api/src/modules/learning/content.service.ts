@@ -35,18 +35,8 @@ const checkAnswerItemSchema = z.object({
 });
 
 const checkSubmissionSchema = z.object({
-  answers: z.array(checkAnswerItemSchema).optional(),
-  questions: z
-    .array(
-      z.object({
-        questionId: z.string().min(1),
-        prompt: z.string().min(1),
-        options: z.array(z.string()).length(4),
-        correctOption: z.number().int().min(0).max(3),
-      }),
-    )
-    .length(5)
-    .optional(),
+  topic: z.string().min(1).optional(),
+  answers: z.array(checkAnswerItemSchema).min(1).max(5),
 });
 
 export function validateOutlineTopics(topics: unknown): string[] {
@@ -111,6 +101,7 @@ export function validateLessonContent(content: unknown): Lesson["content"] {
   assertSafeLessonContent(parsed.data);
   return parsed.data;
 }
+
 export async function assertPathOwner(db: Db, studentId: string, pathId: string): Promise<void> {
   if (!pathIdSchema.safeParse(pathId).success) {
     throw notFound("Path not found");
@@ -203,8 +194,8 @@ export async function getTopicOutline(
     }
   }
 
-  if (lastError instanceof Error && "status" in lastError) {
-    throw lastError;
+  if (lastError) {
+    throw unavailable("Try again in a moment");
   }
   throw unavailable("Try again in a moment");
 }
@@ -367,33 +358,29 @@ export async function submitLessonCheck(
   const cleanTopic = topic.trim();
   if (!cleanTopic) throw badRequest("Topic is required");
 
-  // Ignore any forged top-level "score" field sent by the client.
+  // Ignore any forged top-level score or client-supplied answer key/questions.
   const parsed = checkSubmissionSchema.safeParse(body);
   if (!parsed.success) {
     throw badRequest("Invalid lesson check submission payload");
   }
 
-  const answers = parsed.data.answers ?? [];
+  if (!expectedAnswers || expectedAnswers.size === 0) {
+    throw badRequest("Active lesson check session not found; request check questions first");
+  }
+
   const answerById = new Map<string, number>();
-  for (const ans of answers) {
+  for (const ans of parsed.data.answers) {
+    if (!expectedAnswers.has(ans.questionId)) {
+      throw badRequest("Answer references an unknown question");
+    }
     answerById.set(ans.questionId, ans.selectedOption);
   }
 
   let correctCount = 0;
-  if (expectedAnswers && expectedAnswers.size === 5) {
-    for (const [questionId, correctOption] of expectedAnswers.entries()) {
-      if (answerById.get(questionId) === correctOption) {
-        correctCount += 1;
-      }
+  for (const [questionId, correctOption] of expectedAnswers.entries()) {
+    if (answerById.get(questionId) === correctOption) {
+      correctCount += 1;
     }
-  } else if (parsed.data.questions) {
-    for (const q of parsed.data.questions) {
-      if (answerById.get(q.questionId) === q.correctOption) {
-        correctCount += 1;
-      }
-    }
-  } else {
-    throw badRequest("Quiz session questions are missing for scoring");
   }
 
   const passed = correctCount >= 3;
@@ -412,7 +399,7 @@ export async function submitLessonCheck(
 
   return {
     score: correctCount,
-    total: 5,
+    total: expectedAnswers.size,
     passed,
     topicDone,
     progressUnchanged: true,
