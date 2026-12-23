@@ -4,7 +4,7 @@ import type { QueryResultRow } from "pg";
 import { generate } from "../../ai/client";
 import { ensureCatalog, skillIdForKey } from "../../db/catalog";
 import { query, withTransaction } from "../../db/pool";
-import { badRequest, forbidden, unprocessable } from "../../errors";
+import { badRequest, forbidden, notFound, unprocessable } from "../../errors";
 import { upsertTopicDone } from "../path/topicDone";
 import { decideOutcome, PASS, scoreAnswers } from "./quiz.logic";
 
@@ -224,7 +224,7 @@ async function ownedQuiz(userId: string, quizId: string): Promise<QuizRow> {
   const quiz = rows[0];
 
   if (!quiz) {
-    throw badRequest("That quiz does not exist");
+    throw notFound("That quiz does not exist");
   }
 
   if (quiz.student_id !== userId) {

@@ -105,12 +105,15 @@ describe("POST /quiz/generate", () => {
     expect(vi.mocked(generate).mock.calls[0][1]).toMatchObject({ skillKey: "python", level: 2 });
   });
 
-  itDb("ignores a level sent by the browser", async () => {
+  itDb("refuses a level sent by the browser (strict body); the level always comes from the claim", async () => {
     const { auth } = await learnerWith([{ skillKey: "python", claimedLevel: 1 }]);
-    const res = await request(app)
+    const forged = await request(app)
       .post("/api/v1/quiz/generate")
       .set("Authorization", auth)
       .send({ skillKey: "python", level: 3 });
+    expect(forged.status).toBe(400);
+    expect(vi.mocked(generate)).not.toHaveBeenCalled();
+    const res = await request(app).post("/api/v1/quiz/generate").set("Authorization", auth).send({ skillKey: "python" });
     expect(res.status).toBe(201);
     expect(res.body.data.level).toBe(1);
   });
