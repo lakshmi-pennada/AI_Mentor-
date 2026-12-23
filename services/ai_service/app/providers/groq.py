@@ -22,12 +22,7 @@ class GroqProvider(Provider):
             "response_format": {"type": "json_object"},
         }
         try:
-            getter = getattr(base_mod, "get_http_client", None)
-            client = getter() if callable(getter) else getattr(base_mod, "http_client", None)
-            if client is not None:
-                response = client.post(self.endpoint, headers=headers, json=payload, timeout=timeout)
-            else:
-                response = httpx.post(self.endpoint, headers=headers, json=payload, timeout=timeout)
+            response = base_mod.get_http_client().post(self.endpoint, headers=headers, json=payload, timeout=timeout)
             response.raise_for_status()
             text = response.json()["choices"][0]["message"]["content"]
         except (httpx.HTTPError, KeyError, IndexError) as exc:

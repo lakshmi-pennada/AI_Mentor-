@@ -20,12 +20,7 @@ class GeminiProvider(Provider):
         payload = {"contents": [{"parts": [{"text": prompt}]}]}
         try:
             # Key in a header, not the URL: httpx error messages quote the URL.
-            getter = getattr(base_mod, "get_http_client", None)
-            client = getter() if callable(getter) else getattr(base_mod, "http_client", None)
-            if client is not None:
-                response = client.post(url, headers=headers, json=payload, timeout=timeout)
-            else:
-                response = httpx.post(url, headers=headers, json=payload, timeout=timeout)
+            response = base_mod.get_http_client().post(url, headers=headers, json=payload, timeout=timeout)
             response.raise_for_status()
             text = response.json()["candidates"][0]["content"]["parts"][0]["text"]
         except (httpx.HTTPError, KeyError, IndexError) as exc:

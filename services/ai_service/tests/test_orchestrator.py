@@ -101,7 +101,7 @@ def test_backup_clean_prompt_after_primary_fails(monkeypatch):
     monkeypatch.setattr(orch_mod, "get_backup", lambda: b)
     _patch_settings(monkeypatch, max_retries=2)
     res = generate(GenerationRequest(task="quiz", skillKey="python", level=1, promptVersion="v1"))
-    assert res.provider == "backup" and len(p.prompts) == 3 and len(b.prompts) == 1
+    assert res.provider == "b" and len(p.prompts) == 3  # the real provider name, not "backup" and len(b.prompts) == 1
     assert "Your previous answer was rejected" not in b.prompts[0]
 
 

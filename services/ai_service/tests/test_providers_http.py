@@ -40,3 +40,30 @@ def test_shared_client_and_headers(monkeypatch):
     monkeypatch.setattr(groq_mod, "settings", s2, raising=False)
     GroqProvider().generate("p", "outline", timeout=3.2)
     assert c2.calls[0]["timeout"] == 3.2
+
+def test_one_real_pooled_client_is_shared_and_used(monkeypatch):
+    """Not a fake: base.py owns one httpx.Client (keep-alive), and both providers post through it."""
+    import httpx
+
+    first = base_mod.get_http_client()
+    assert isinstance(first, httpx.Client)
+    assert base_mod.get_http_client() is first
+    gp = {"candidates": [{"content": {"parts": [{"text": json.dumps({"topics": ["A", "B", "C", "D"]})}]}}]}
+    calls = []
+    monkeypatch.setattr(first, "post", lambda url, **kw: calls.append(url) or _R(gp))
+    s1 = replace(settings, gemini_api_key="k1")
+    monkeypatch.setattr(gemini_mod, "settings", s1, raising=False)
+    GeminiProvider().generate("p", "outline", timeout=2)
+    assert len(calls) == 1
+
+
+def test_client_is_closed_on_shutdown_and_reopened_after():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    client = base_mod.get_http_client()
+    with TestClient(app):
+        pass
+    assert client.is_closed
+    assert not base_mod.get_http_client().is_closed

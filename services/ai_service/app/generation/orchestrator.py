@@ -50,12 +50,7 @@ def generate(request: GenerationRequest, budget_seconds: float | None = None) ->
     budget = min(budget_seconds or settings.timeout_seconds, settings.timeout_seconds)
     deadline = time.monotonic() + budget
 
-    providers = [
-        (get_primary(), False),
-        (get_backup(), True),
-    ]
-
-    for provider, is_backup in providers:
+    for provider in (get_primary(), get_backup()):
         attempt_prompt = base_prompt
         for _ in range(settings.max_retries + 1):
             remaining = deadline - time.monotonic()
@@ -65,12 +60,11 @@ def generate(request: GenerationRequest, budget_seconds: float | None = None) ->
                 raw = provider.generate(attempt_prompt, request.task, timeout=remaining)
                 data = validate_payload(request.task, raw)
                 check_safety(data)
-                provider_name = "backup" if is_backup else provider.name
                 return GenerationResult(
                     success=True,
                     data=data,
                     prompt_version=request.prompt_version,
-                    provider=provider_name,
+                    provider=provider.name,
                 )
             except ProviderError as exc:
                 log.failures.append(f"{provider.name}: {exc}")
